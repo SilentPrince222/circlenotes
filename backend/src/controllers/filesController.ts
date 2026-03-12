@@ -1,5 +1,5 @@
 import { Request, Response } from 'express'
-import { pool } from '../config/database.js'
+import { queryAll, queryOne, run, generateId } from '../config/database.js'
 import { getFilePath, fileExists, deleteFile as deleteFileFromDisk } from '../services/fileService.js'
 
 // Helper to map database row to frontend format
@@ -27,11 +27,14 @@ export const uploadFiles = async (req: Request, res: Response) => {
         const uploadedFiles = []
 
         for (const file of files) {
-            const result = await pool.query(
-                'INSERT INTO files (filename, original_name, mime_type, size, path, user_id) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
-                [file.filename, file.originalname, file.mimetype, file.size, file.path, userId]
+            const id = generateId()
+            run(
+                'INSERT INTO files (id, filename, original_name, mime_type, size, path, user_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [id, file.filename, file.originalname, file.mimetype, file.size, file.path, userId]
             )
-            uploadedFiles.push(mapFileToResponse(result.rows[0]))
+
+            const uploadedFile = queryOne('SELECT * FROM files WHERE id = ?', [id])
+            uploadedFiles.push(mapFileToResponse(uploadedFile))
         }
 
         res.status(201).json(uploadedFiles)
@@ -45,11 +48,8 @@ export const getFiles = async (req: Request, res: Response) => {
     const userId = (req as any).userId
 
     try {
-        const result = await pool.query(
-            'SELECT * FROM files WHERE user_id = $1 ORDER BY created_at DESC',
-            [userId]
-        )
-        res.json(result.rows.map(mapFileToResponse))
+        const files = queryAll('SELECT * FROM files WHERE user_id = ? ORDER BY created_at DESC', [userId])
+        res.json(files.map(mapFileToResponse))
     } catch (error) {
         console.error('Get files error:', error)
         res.status(500).json({ message: 'Server error' })
@@ -61,16 +61,12 @@ export const getFile = async (req: Request, res: Response) => {
     const { id } = req.params
 
     try {
-        const result = await pool.query(
-            'SELECT * FROM files WHERE id = $1 AND user_id = $2',
-            [id, userId]
-        )
+        const file = queryOne('SELECT * FROM files WHERE id = ? AND user_id = ?', [id, userId])
 
-        if (result.rows.length === 0) {
+        if (!file) {
             return res.status(404).json({ message: 'File not found' })
         }
 
-        const file = result.rows[0]
         const filePath = getFilePath(file.filename)
 
         if (!fileExists(file.filename)) {
@@ -89,19 +85,14 @@ export const deleteFile = async (req: Request, res: Response) => {
     const { id } = req.params
 
     try {
-        const result = await pool.query(
-            'SELECT * FROM files WHERE id = $1 AND user_id = $2',
-            [id, userId]
-        )
+        const file = queryOne('SELECT * FROM files WHERE id = ? AND user_id = ?', [id, userId])
 
-        if (result.rows.length === 0) {
+        if (!file) {
             return res.status(404).json({ message: 'File not found' })
         }
 
-        const file = result.rows[0]
-
         // Delete from database
-        await pool.query('DELETE FROM files WHERE id = $1', [id])
+        run('DELETE FROM files WHERE id = ?', [id])
 
         // Delete from disk
         deleteFileFromDisk(file.filename)

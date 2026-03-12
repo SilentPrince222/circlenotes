@@ -9,6 +9,7 @@
 - **Загрузка файлов** - поддержка PDF и TXT файлов
 - **Аутентификация** - JWT токены для безопасной авторизации
 - **Тёмная тема** - поддержка тёмного режима
+- **SQLite база данных** - не требует установки отдельного сервера БД
 
 ## 🛠️ Технологии
 
@@ -18,17 +19,10 @@
 | UI Framework | Tailwind CSS |
 | Редактор | TipTap |
 | Backend | Node.js + Express |
-| База данных | PostgreSQL |
+| База данных | SQLite (sql.js) |
 | Аутентификация | JWT |
 
 ## 🚀 Запуск
-
-### Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
 
 ### Backend
 ```bash
@@ -37,9 +31,11 @@ npm install
 npm run dev
 ```
 
-### База данных
-```sql
-CREATE DATABASE circlenotes;
+### Frontend
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
 ## 📝 Переменные окружения
@@ -47,7 +43,6 @@ CREATE DATABASE circlenotes;
 ### Backend (.env)
 ```
 PORT=5000
-DATABASE_URL=postgresql://user:password@localhost:5432/circlenotes
 JWT_SECRET=your-secret-key
 ```
 
@@ -73,9 +68,17 @@ VITE_API_URL=http://localhost:5000/api
 │   │   ├── middleware/ # Middleware
 │   │   ├── routes/     # Маршруты
 │   │   └── services/   # Сервисы
-│   └── ...
+│   ├── data/           # SQLite база данных
+│   └── uploads/        # Загруженные файлы
 └── README.md
 ```
+
+## 💾 База данных
+
+Проект использует SQLite (через sql.js), что означает:
+- ✅ Не нужно устанавливать PostgreSQL или другой сервер БД
+- ✅ База данных хранится в файле `backend/data/circlenotes.db`
+- ✅ Автоматически создаётся при первом запуске
 
 ## 📄 Лицензия
 

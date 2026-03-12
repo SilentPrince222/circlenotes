@@ -1,7 +1,7 @@
 import { Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { pool } from '../config/database.js'
+import { queryOne, run, generateId } from '../config/database.js'
 
 // Helper to map database row to frontend format
 const mapUserToResponse = (row: any) => ({
@@ -36,9 +36,9 @@ export const register = async (req: Request, res: Response) => {
 
     try {
         // Check if user exists
-        const existingUser = await pool.query('SELECT id FROM users WHERE email = $1', [email.toLowerCase()])
+        const existingUser = queryOne('SELECT id FROM users WHERE email = ?', [email.toLowerCase()])
 
-        if (existingUser.rows.length > 0) {
+        if (existingUser) {
             return res.status(400).json({ message: 'User already exists' })
         }
 
@@ -46,12 +46,13 @@ export const register = async (req: Request, res: Response) => {
         const hashedPassword = await bcrypt.hash(password, 10)
 
         // Create user
-        const result = await pool.query(
-            'INSERT INTO users (email, password, name) VALUES ($1, $2, $3) RETURNING *',
-            [email.toLowerCase(), hashedPassword, name.trim()]
+        const id = generateId()
+        run(
+            'INSERT INTO users (id, email, password, name) VALUES (?, ?, ?, ?)',
+            [id, email.toLowerCase(), hashedPassword, name.trim()]
         )
 
-        const user = result.rows[0]
+        const user = queryOne('SELECT * FROM users WHERE id = ?', [id])
 
         // Generate token
         const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET!, { expiresIn: '7d' })
@@ -73,13 +74,11 @@ export const login = async (req: Request, res: Response) => {
 
     try {
         // Find user
-        const result = await pool.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()])
+        const user = queryOne('SELECT * FROM users WHERE email = ?', [email.toLowerCase()])
 
-        if (result.rows.length === 0) {
+        if (!user) {
             return res.status(401).json({ message: 'Invalid credentials' })
         }
-
-        const user = result.rows[0]
 
         // Check password
         const isValidPassword = await bcrypt.compare(password, user.password)
@@ -105,13 +104,13 @@ export const getMe = async (req: Request, res: Response) => {
     const userId = (req as any).userId
 
     try {
-        const result = await pool.query('SELECT * FROM users WHERE id = $1', [userId])
+        const user = queryOne('SELECT * FROM users WHERE id = ?', [userId])
 
-        if (result.rows.length === 0) {
+        if (!user) {
             return res.status(404).json({ message: 'User not found' })
         }
 
-        res.json(mapUserToResponse(result.rows[0]))
+        res.json(mapUserToResponse(user))
     } catch (error) {
         console.error('Get me error:', error)
         res.status(500).json({ message: 'Server error' })
